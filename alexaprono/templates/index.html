@@ -1,0 +1,174 @@
+ <!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Español → Chino IA</title>
+
+<style>
+body {
+    font-family: Arial;
+    background: linear-gradient(135deg, #1c2b36, #0f1720);
+    color: white;
+    text-align: center;
+    padding-top: 60px;
+}
+
+.container {
+    width: 500px;
+    margin: auto;
+    background: rgba(0,0,0,0.4);
+    padding: 25px;
+    border-radius: 12px;
+}
+
+button {
+    padding: 12px 18px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    background: #00c6ff;
+    color: white;
+    font-size: 16px;
+    margin-top: 10px;
+}
+
+.box {
+    margin-top: 20px;
+    padding: 20px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 10px;
+}
+
+.chino {
+    font-size: 32px;
+    margin-bottom: 10px;
+}
+
+.pinyin {
+    font-size: 18px;
+    opacity: 0.7;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>🎤 Español → Chino IA</h2>
+
+<button onclick="escuchar()">Hablar en español</button>
+
+<div id="resultado" class="box">Esperando...</div>
+
+</div>
+
+ <script>
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const recognition = new SpeechRecognition();
+
+recognition.lang = "es-ES";
+recognition.continuous = false;
+recognition.interimResults = false;
+
+let vocesCargadas = false;
+
+// =========================
+// BOTÓN
+// =========================
+function escuchar() {
+    recognition.start();
+}
+
+
+// =========================
+// RESULTADO VOZ
+// =========================
+recognition.onresult = async (event) => {
+
+    const texto = event.results[0][0].transcript;
+
+    document.getElementById("resultado").innerHTML = "Traduciendo...";
+
+    const res = await fetch("/traducir", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ texto })
+    });
+
+    const data = await res.json();
+
+    const chino = extraer("CHINO:", data.resultado);
+    const pinyin = extraer("PINYIN:", data.resultado);
+
+    document.getElementById("resultado").innerHTML = `
+        <div class="chino">${chino}</div>
+        <div class="pinyin">${pinyin}</div>
+    `;
+
+    // 🔥 IMPORTANTE: esperar a que termine reconocimiento antes de hablar
+    setTimeout(() => {
+        hablarChino(chino);
+    }, 300);
+};
+
+
+// =========================
+// RESTART AUTOMÁTICO (CLAVE)
+// =========================
+recognition.onend = () => {
+    console.log("Micrófono listo");
+};
+
+
+// =========================
+// EXTRAER CAMPOS
+// =========================
+function extraer(label, texto) {
+    const line = texto.split("\n").find(l => l.includes(label));
+    if (!line) return "";
+    return line.replace(label, "").trim();
+}
+
+
+// =========================
+// VOZ CHINO ESTABLE
+// =========================
+function hablarChino(texto) {
+
+    if (!vocesCargadas) {
+        speechSynthesis.getVoices();
+        vocesCargadas = true;
+    }
+
+    const msg = new SpeechSynthesisUtterance(texto);
+    msg.lang = "zh-CN";
+
+    const voces = speechSynthesis.getVoices();
+
+    const vozChina =
+        voces.find(v => v.lang.includes("zh")) ||
+        voces.find(v => v.name.toLowerCase().includes("chinese"));
+
+    if (vozChina) msg.voice = vozChina;
+
+    speechSynthesis.cancel(); // 🔥 corta cualquier audio anterior
+
+    setTimeout(() => {
+        speechSynthesis.speak(msg);
+    }, 200);
+}
+
+
+// =========================
+// CARGA DE VOCES
+// =========================
+speechSynthesis.onvoiceschanged = () => {
+    speechSynthesis.getVoices();
+};
+
+</script>
+
+</body>
+</html>
